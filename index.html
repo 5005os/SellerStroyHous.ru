@@ -6,9 +6,11 @@
 <title>StroyHous Admin</title>
 <script>
   const API="https://api.stroyhous.ru/api";
-  async function apiGet(path){const r=await fetch(API+path);if(!r.ok)throw new Error('GET '+path);return r.json();}
-  async function apiSend(path,method,body){const r=await fetch(API+path,{method,headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});if(!r.ok){let e={};try{e=await r.json();}catch(_){}throw new Error(e.error||method+' '+path);}return r.json();}
-  async function apiUpload(file){const fd=new FormData();fd.append('photo',file);const r=await fetch(API+'/upload',{method:'POST',body:fd});if(!r.ok)throw new Error('upload');return r.json();}
+  // ключ админки хранится только в localStorage браузера, никогда не в коде
+  function adminHeaders(extra){return Object.assign({'x-admin-key':localStorage.getItem('adminKey')||''},extra||{});}
+  async function apiGet(path){const r=await fetch(API+path,{headers:adminHeaders()});if(!r.ok)throw new Error('GET '+path);return r.json();}
+  async function apiSend(path,method,body){const r=await fetch(API+path,{method,headers:adminHeaders({'Content-Type':'application/json'}),body:body?JSON.stringify(body):undefined});if(!r.ok){let e={};try{e=await r.json();}catch(_){}throw new Error(e.error||method+' '+path);}return r.json();}
+  async function apiUpload(file){const fd=new FormData();fd.append('photo',file);const r=await fetch(API+'/upload',{method:'POST',headers:adminHeaders(),body:fd});if(!r.ok)throw new Error('upload');return r.json();}
 </script>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
@@ -222,7 +224,6 @@
 </div>
 
 <script>
-  const SECRET="6tonnadlagazel";
   let allProducts=[], allOrders=[], editingId=null, categories=[];
   let selectedCats=[]; // для формы товара
   let addItemOrderId=null; // в какой заказ добавляем товар
@@ -232,14 +233,30 @@
   const STEPS_PICKUP=['Новый','Оплата','Сборка','Готов к выдаче'];
   const DEFAULT_CATS=["Изоляция","Изоляция/Гидроизоляция","Изоляция/Пароизоляция","Изоляция/Теплоизоляция","Изоляция/Шумоизоляция","Инженерная сантехника","Инженерная сантехника/Запорная арматура","Инженерная сантехника/Коллекторы","Инженерная сантехника/Трубы","Инженерная сантехника/Фитинги","Инструменты","Инструменты/Расходные материалы","Инструменты/Ручной инструмент","Инструменты/Электроинструмент","Лакокрасочные материалы","Лакокрасочные материалы/Краски","Лакокрасочные материалы/Лаки","Лакокрасочные материалы/Пропитки","Лакокрасочные материалы/Растворители","Листовые материалы","Листовые материалы/АЦЭИД","Листовые материалы/ОСП OSB","Листовые материалы/Фанера","Листовые материалы/ЦСП","Металлопрокат","Металлопрокат/Арматура","Металлопрокат/Профильная труба","Металлопрокат/Сетка","Металлопрокат/Уголок","Металлопрокат/Швеллер","Общестрой","Общестрой/Блок, кирпич","Общестрой/Гипсокартон и комплектующие","Общестрой/Нерудный материал","Общестрой/Серпянка, стеклохолст","Отделочные материалы","Отделочные материалы/Ламинат","Отделочные материалы/Линолеум","Отделочные материалы/Обои","Отделочные материалы/Панели","Отделочные материалы/Плинтус","Отделочные материалы/Плитка керамическая","Смеси строительные","Смеси строительные/Гидроизоляция","Смеси строительные/Грунтовки","Смеси строительные/Затирки","Смеси строительные/Кладочные смеси","Смеси строительные/Наливные полы","Смеси строительные/Пескобетон","Смеси строительные/Плиточный клей","Смеси строительные/Цемент","Смеси строительные/Шпаклевки","Смеси строительные/Штукатурки","Электрика","Электрика/Автоматы","Электрика/Кабель","Электрика/Подрозетники","Электрика/УЗО и дифавтоматы","Электрика/Щиты"];
 
-  function checkPass(){
-    if(document.getElementById('pass-inp').value===SECRET){
-      document.getElementById('login-screen').classList.add('hidden');
-      document.getElementById('sidebar').style.display='flex';
-      document.getElementById('main-content').style.display='block';
-      loadAll();
-    } else document.getElementById('err-msg').style.display='block';
+  function enterAdmin(){
+    document.getElementById('login-screen').classList.add('hidden');
+    document.getElementById('sidebar').style.display='flex';
+    document.getElementById('main-content').style.display='block';
+    loadAll();
   }
+  // пароль проверяет только сервер (x-admin-key) — в коде клиента секрета нет
+  async function checkPass(){
+    const key=document.getElementById('pass-inp').value;
+    localStorage.setItem('adminKey',key);
+    try{
+      await apiGet('/chats'); // защищённый эндпоинт — 401 если ключ неверный
+      enterAdmin();
+    }catch(e){
+      localStorage.removeItem('adminKey');
+      document.getElementById('err-msg').style.display='block';
+    }
+  }
+  // если ключ уже сохранён в этом браузере — не показываем экран входа заново
+  (async function tryAutoLogin(){
+    if(!localStorage.getItem('adminKey'))return;
+    try{ await apiGet('/chats'); enterAdmin(); }
+    catch(e){ localStorage.removeItem('adminKey'); }
+  })();
   function showTab(name){
     ['dashboard','all-prod','add-prod','cats','orders','chats','archive'].forEach(t=>{const el=document.getElementById('tab-'+t);if(el)el.classList.add('hidden');});
     document.getElementById('tab-'+name).classList.remove('hidden');
