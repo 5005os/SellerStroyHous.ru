@@ -115,6 +115,7 @@
   <div class="menu-item" data-tab="cats" onclick="showTab('cats')">🏷️ Категории</div>
   <div class="menu-item" data-tab="orders" onclick="showTab('orders')">🛒 Заказы</div>
   <div class="menu-item" data-tab="chats" onclick="showTab('chats')">💬 Чаты</div>
+  <div class="menu-item" data-tab="archive" onclick="showTab('archive')">🗄️ Архив</div>
 </div>
 
 <div class="main" id="main-content">
@@ -199,6 +200,15 @@
     </div>
     <div id="chat-detail-view" class="hidden"></div>
   </div>
+
+  <!-- АРХИВ -->
+  <div id="tab-archive" class="hidden">
+    <h2>🗄️ Архив товаров</h2>
+    <p style="color:var(--muted);margin-bottom:16px;">Эти товары скрыты — на сайте их не видно. Можно вернуть в продажу или удалить.</p>
+    <input id="archive-search" class="form-input" placeholder="🔍 Поиск в архиве…" style="max-width:500px;margin-bottom:18px;" oninput="renderArchive()">
+    <table><thead><tr><th>Фото</th><th>Название</th><th>Категории</th><th>Цена</th><th>Действия</th></tr></thead>
+    <tbody id="archive-tbody"></tbody></table>
+  </div>
 </div>
 
 <!-- Модалка добавления товара в заказ -->
@@ -231,13 +241,14 @@
     } else document.getElementById('err-msg').style.display='block';
   }
   function showTab(name){
-    ['dashboard','all-prod','add-prod','cats','orders','chats'].forEach(t=>{const el=document.getElementById('tab-'+t);if(el)el.classList.add('hidden');});
+    ['dashboard','all-prod','add-prod','cats','orders','chats','archive'].forEach(t=>{const el=document.getElementById('tab-'+t);if(el)el.classList.add('hidden');});
     document.getElementById('tab-'+name).classList.remove('hidden');
     document.querySelectorAll('.menu-item').forEach(m=>m.classList.toggle('active',m.dataset.tab===name));
     if(name==='orders'||name==='dashboard'||name==='all-prod'){
       refreshData();
     }
     if(name==='chats'){document.getElementById('chats-view').classList.remove('hidden');document.getElementById('chat-detail-view').classList.add('hidden');loadChatsList();}
+    if(name==='archive'){renderArchive();}
   }
   // тихое обновление данных (без перезахода)
   // тихое обновление — см. fetchAll выше
@@ -296,8 +307,8 @@
   function renderProducts(){
     const tb=document.getElementById('prod-tbody');
     const q=(document.getElementById('prod-search')?document.getElementById('prod-search').value:'').toLowerCase().trim();
-    let list=allProducts;
-    if(q)list=allProducts.filter(p=>(p.name||'').toLowerCase().includes(q)||prodCats(p).join(' ').toLowerCase().includes(q));
+    let list=allProducts.filter(p=>p.inStock!==-1); // архивные не показываем
+    if(q)list=list.filter(p=>(p.name||'').toLowerCase().includes(q)||prodCats(p).join(' ').toLowerCase().includes(q));
     if(!list.length){tb.innerHTML='<tr><td colspan="6" class="empty-msg">'+(q?'Ничего не найдено':'Нет товаров')+'</td></tr>';return;}
     tb.innerHTML=list.map(p=>{
       const ph=firstPhoto(p);
@@ -309,6 +320,43 @@
       <td>${p.inStock!=null?p.inStock:'—'} шт</td>
       <td>
         <button class="btn-mini btn-edit" onclick="editProduct('${p.id}')">✏️</button>
+        <button class="btn-mini" style="background:#d97706;color:#fff;" onclick="toArchive('${p.id}')" title="В архив">🗄️</button>
+        <button class="btn-mini btn-del" onclick="deleteProduct('${p.id}')">🗑️</button>
+      </td></tr>`;
+    }).join('');
+  }
+
+  // отправить товар в архив (in_stock = -1)
+  function toArchive(id){
+    const p=allProducts.find(x=>x.id===id);if(!p)return;
+    if(!confirm('Убрать «'+p.name+'» в архив? На сайте он больше не будет виден.'))return;
+    apiSend('/products/'+id,'PUT',{name:p.name,categories:prodCats(p),description:p.description||'',images:p.images||[],price:p.price||0,weight:p.weight||0,in_stock:-1}).then(()=>{
+      p.inStock=-1;renderProducts();renderArchive();calcStats();
+    }).catch(e=>{console.error(e);alert('Ошибка');});
+  }
+  // вернуть из архива в продажу
+  function fromArchive(id){
+    const p=allProducts.find(x=>x.id===id);if(!p)return;
+    apiSend('/products/'+id,'PUT',{name:p.name,categories:prodCats(p),description:p.description||'',images:p.images||[],price:p.price||0,weight:p.weight||0,in_stock:100}).then(()=>{
+      p.inStock=100;renderProducts();renderArchive();calcStats();
+    }).catch(e=>{console.error(e);alert('Ошибка');});
+  }
+  // список архива
+  function renderArchive(){
+    const tb=document.getElementById('archive-tbody');if(!tb)return;
+    const q=(document.getElementById('archive-search')?document.getElementById('archive-search').value:'').toLowerCase().trim();
+    let list=allProducts.filter(p=>p.inStock===-1);
+    if(q)list=list.filter(p=>(p.name||'').toLowerCase().includes(q)||prodCats(p).join(' ').toLowerCase().includes(q));
+    if(!list.length){tb.innerHTML='<tr><td colspan="5" class="empty-msg">'+(q?'Ничего не найдено':'Архив пуст')+'</td></tr>';return;}
+    tb.innerHTML=list.map(p=>{
+      const ph=firstPhoto(p);
+      return `<tr>
+      <td><div class="prod-img-mini">${ph?`<img src="${ph}">`:'📦'}</div></td>
+      <td><b>${p.name||''}</b></td>
+      <td style="font-size:13px;color:var(--muted)">${prodCats(p).join(', ')}</td>
+      <td>${fmt(p.price)} ₽</td>
+      <td>
+        <button class="btn-mini" style="background:#16a34a;color:#fff;" onclick="fromArchive('${p.id}')" title="Вернуть в продажу">↩️ Вернуть</button>
         <button class="btn-mini btn-del" onclick="deleteProduct('${p.id}')">🗑️</button>
       </td></tr>`;
     }).join('');
