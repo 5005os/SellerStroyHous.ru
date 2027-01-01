@@ -260,6 +260,27 @@
   .msg.me{align-self:flex-end;background:var(--accent);border-color:var(--accent);color:#fff;}
   .msg img{max-width:220px;max-height:260px;border-radius:10px;margin:2px 0 4px;cursor:zoom-in;}
   .msg .tm{font-size:11px;opacity:.65;text-align:right;margin-top:2px;}
+  .msg.ai{background:var(--accent-l);border-color:#fed7aa;color:var(--text);}
+  .msg .who{display:block;font-size:11.5px;font-weight:800;color:var(--accent-d);margin-bottom:2px;}
+  .ai-row{display:flex;align-items:center;gap:10px;padding:10px 12px 0;font-size:13.5px;}
+  .ai-row .sw{position:relative;width:42px;height:24px;flex-shrink:0;}
+  .ai-row .sw input{position:absolute;inset:0;opacity:0;width:100%;height:100%;margin:0;cursor:pointer;z-index:1;}
+  .ai-row .sw i{position:absolute;inset:0;border-radius:12px;background:#d1d5db;transition:background .15s;}
+  .ai-row .sw i::after{content:'';position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:left .15s;}
+  .ai-row .sw input:checked+i{background:var(--green);}
+  .ai-row .sw input:checked+i::after{left:21px;}
+  .ai-row .sw input:focus-visible+i{outline:2px solid var(--accent);outline-offset:2px;}
+  .ai-row .t{flex:1;min-width:0;line-height:1.3;}
+  .ai-row small{display:block;color:var(--muted);font-size:12px;}
+  .ai-row small.warn{color:var(--red);}
+  .ai-tog{height:32px;padding:0 10px;border-radius:16px;font-size:12.5px;font-weight:700;background:var(--soft);white-space:nowrap;flex-shrink:0;}
+  .ai-tog.on{background:var(--green-l);color:var(--green);}
+  .ai-tog.hand{background:var(--red-l);color:var(--red);}
+  .ai-tog.pause{background:var(--amber-l);color:#92400e;}
+  @media (max-width:480px){.ai-tog{width:40px;height:40px;padding:0;border-radius:12px;font-size:18px;}.ai-tog .l{display:none;}}
+  .ai-note{padding:8px 14px;background:var(--amber-l);color:#78350f;border-bottom:1px solid var(--line);font-size:13px;display:flex;gap:10px;align-items:center;justify-content:space-between;}
+  .ai-note .btn{flex-shrink:0;}
+  .quick .sug{background:var(--accent-l);color:var(--accent-d);}
   .quick{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:8px 12px 0;background:var(--card);}
   .quick::-webkit-scrollbar{display:none;}
   .quick button{flex-shrink:0;height:32px;padding:0 12px;border-radius:16px;background:var(--soft);font-size:13px;font-weight:600;}
@@ -362,7 +383,7 @@
       <div class="chat-wrap">
         <div class="clist">
           <div class="tools"><div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="chat-q" class="inp" type="search" placeholder="Имя или телефон"></div></div>
-          <div class="chips" id="chat-chips" style="padding:10px 12px 10px;"></div>
+          <div id="ai-row"></div><div class="chips" id="chat-chips" style="padding:10px 12px 10px;"></div>
           <div class="citems" id="citems"></div>
         </div>
         <div class="conv-pane" id="conv-pane"><div class="conv"><div class="noconv">Выберите чат слева</div></div></div>
@@ -506,7 +527,13 @@ async function loadOrders(){
   if(S.ready.orders&&max>S.maxOrder){const fresh=list.filter(o=>Number(o.id)>S.maxOrder&&stage(o)==='new');if(fresh.length)toast(fresh.length===1?`🆕 Новый заказ №${fresh[0].id}`:`🆕 Новых заказов: ${fresh.length}`);}
   S.maxOrder=max;S.orders=list;S.ready.orders=true;
 }
-async function loadChats(){S.chats=await api('/chats')||[];S.ready.chats=true;}
+async function loadChats(){S.chats=await api('/chats')||[];S.ready.chats=true;loadAi();}
+// ИИ-помощник: подключён ли, включён ли, что сегодня сделал (на старом сервере его нет)
+async function loadAi(){
+  try{S.ai=await api('/ai');}catch(e){if(e.status===404)S.ai={missing:true};}
+  if(S.view==='chats'){renderAiRow();renderAiConv();}
+}
+const waits=c=>c.sender==='client'||!!c.handoff;   // ждёт ответа: клиент написал последним или ИИ позвал менеджера
 async function loadCats(){const l=await api('/categories');S.cats=Array.isArray(l)?l:[];S.ready.cats=true;}
 async function loadProducts(){S.rows=await api('/products')||[];rebuild();S.ready.products=true;}
 function upsertRow(row){if(!row)return;const i=S.rows.findIndex(r=>String(r.id)===String(row.id));if(i>=0)S.rows[i]=row;else S.rows.unshift(row);}
@@ -585,7 +612,7 @@ function refreshView(){
 }
 function counts(){
   const newO=S.orders.filter(o=>stage(o)==='new').length;
-  const waitC=S.chats.filter(c=>c.sender==='client').length;
+  const waitC=S.chats.filter(waits).length;
   return {newO,waitC};
 }
 function renderNav(){
@@ -662,7 +689,7 @@ function orderCard(o){
   return `<a class="ord${stage(o)==='new'?' new':''}" href="#order/${esc(o.id)}">
     <div class="ord-top"><b>№${esc(o.id)}</b><span class="muted" style="font-size:13.5px;">${esc(when(o.created_at))}</span>${statusPill(o)}</div>
     <div class="ord-mid"><div style="min-width:0;"><div class="ord-name">${esc(o.name||'Без имени')}</div><div class="muted" style="font-size:14px;">${esc(phone(o.phone))}</div></div><div class="ord-sum">${money(o.total)} ₽</div></div>
-    <div class="ord-bot">${isDeliv(o)?'🚚 Доставка':'🏪 Самовывоз'} · ${n} ${plural(n,'товар','товара','товаров')}${pay?' · '+pay:''} · ${esc(names)}</div></a>`;
+    <div class="ord-bot">${o.source==='ai'?'🤖 из чата · ':''}${isDeliv(o)?'🚚 Доставка':'🏪 Самовывоз'} · ${n} ${plural(n,'товар','товара','товаров')}${pay?' · '+pay:''} · ${esc(names)}</div></a>`;
 }
 async function saveOrder(o,fields,msg){
   try{const r=await api('/orders/'+encodeURIComponent(o.id),{method:'PUT',body:fields});Object.assign(o,r||fields);const cur=S.orders.find(x=>String(x.id)===String(o.id));if(cur&&cur!==o)Object.assign(cur,r||fields);if(msg)toast(msg);}
@@ -711,7 +738,7 @@ function renderOrderPanel(o,fresh){
     <div class="card">${stepsHTML}${act}</div>
     <div class="card"><div class="card-h"><b>Покупатель</b>${clientOrders>1?`<button data-act="client-orders" data-phone="${esc(o.phone)}">${clientOrders} ${plural(clientOrders,'заказ','заказа','заказов')}</button>`:''}</div>
       <div style="font-weight:700;font-size:16px;">${esc(o.name||'Без имени')}</div><div class="muted">${esc(phone(o.phone))}</div>
-      <div class="contact"><a class="btn sm ghost" href="tel:+${esc(String(o.phone||'').replace(/\D/g,''))}">📞 Позвонить</a><a class="btn sm ghost" href="#chat/${esc(o.phone)}">💬 Написать</a></div></div>
+      <div class="contact"><a class="btn sm ghost" href="tel:+${esc(String(o.phone||'').replace(/\D/g,''))}">📞 Позвонить</a><a class="btn sm ghost" href="#chat/${esc(o.phone)}">💬 ${o.source==='ai'?'Переписка':'Написать'}</a></div>${o.source==='ai'?'<div class="hint" style="margin-top:10px;">🤖 Заказ оформил ИИ-помощник в чате — проверьте состав и адрес</div>':''}${o.note?`<div style="margin-top:10px;font-size:14px;"><b>Пожелания:</b> ${esc(o.note)}</div>`:''}</div>
     <div class="card"><div class="card-h"><b>${d?'🚚 Доставка':'🏪 Самовывоз'}</b></div>
       ${d?`<div>${esc(o.address||'Адрес не указан')}</div>${o.address?`<a class="hint" style="color:var(--accent-d);font-weight:600;" href="https://yandex.ru/maps/?text=${encodeURIComponent(o.address)}" target="_blank" rel="noopener">Открыть на карте ↗</a>`:''}
         ${st!=='new'&&editable?`<label class="lbl" for="o-dc">Стоимость доставки, ₽</label><div style="display:flex;gap:8px;"><input id="o-dc" class="inp" inputmode="decimal" value="${dc||''}" placeholder="0"><button class="btn sm ghost" style="height:44px;" data-act="save-dc">Сохранить</button></div>`:''}`:'<div class="muted">Симферопольское шоссе, 17А</div>'}</div>
@@ -925,21 +952,23 @@ function chatName(ph){const c=S.chats.find(x=>x.phone===ph);const o=S.orders.fin
 function renderChats(){
   const box=$('citems');
   if(!S.ready.chats){box.innerHTML='<div class="spin"></div>';return;}
-  const wait=S.chats.filter(c=>c.sender==='client').length;
+  renderAiRow();
+  const wait=S.chats.filter(waits).length;
   $('chat-chips').innerHTML=`<button class="chip${S.chatF==='all'?' on':''}" data-act="chat-f" data-f="all">Все <span class="n">${S.chats.length}</span></button><button class="chip${S.chatF==='wait'?' on':''}" data-act="chat-f" data-f="wait">Ждут ответа${wait?` <span class="n">${wait}</span>`:''}</button>`;
   const q=S.chatQ.trim().toLowerCase(),qd=q.replace(/\D/g,'');
-  let arr=S.chats.filter(c=>S.chatF==='all'||c.sender==='client');
+  let arr=S.chats.filter(c=>S.chatF==='all'||waits(c));
   if(q)arr=arr.filter(c=>(c.client_name||'').toLowerCase().includes(q)||(qd.length>=3&&String(c.phone).includes(qd)));
-  box.innerHTML=arr.map(c=>{const nm=chatName(c.phone);return `<a class="citem${S.conv===c.phone?' on':''}" href="#chat/${esc(c.phone)}"><div class="ava">${esc(nm.trim()[0]||'К').toUpperCase()}</div><div class="c"><div class="r1"><b>${esc(nm)}</b><span>${esc(when(c.created_at,true))}</span></div><div class="r2"><span>${c.sender==='admin'?'Вы: ':''}${c.image&&!c.text?'📷 Фото':esc(c.text||'')}</span>${c.sender==='client'?'<i class="wait" title="Ждёт ответа"></i>':''}</div></div></a>`;}).join('')||`<div class="empty">${q?'Ничего не нашлось':S.chatF==='wait'?'Все клиенты получили ответ 👍':'Сообщений пока нет'}</div>`;
+  box.innerHTML=arr.map(c=>{const nm=chatName(c.phone);return `<a class="citem${S.conv===c.phone?' on':''}" href="#chat/${esc(c.phone)}"><div class="ava">${esc(nm.trim()[0]||'К').toUpperCase()}</div><div class="c"><div class="r1"><b>${esc(nm)}</b><span>${esc(when(c.created_at,true))}</span></div><div class="r2"><span>${c.typing?'🤖 печатает…':(c.handoff?'🙋 ':'')+(c.sender==='admin'?'Вы: ':c.sender==='ai'?'🤖 ':'')+(c.image&&!c.text?'📷 Фото':esc(c.text||''))}</span>${waits(c)?`<i class="wait" title="${c.handoff?'ИИ позвал менеджера':'Ждёт ответа'}"></i>`:''}</div></div></a>`;}).join('')||`<div class="empty">${q?'Ничего не нашлось':S.chatF==='wait'?'Все клиенты получили ответ 👍':'Сообщений пока нет'}</div>`;
 }
 const QUICK=['Здравствуйте! Чем могу помочь?','Да, есть в наличии','Заказ собран, можно забирать','Доставим сегодня','Спасибо за заказ!'];
 let convTimer=null,convMsgs=null;
 function convHTML(phoneNum){
   const nm=chatName(phoneNum);
   const n=S.orders.filter(o=>o.phone===phoneNum).length;
-  return `<div class="conv"><div class="ph">${wide()?'':'<button class="icon-btn" data-act="close" aria-label="Назад">←</button>'}<div class="ava" style="width:40px;height:40px;font-size:16px;">${esc(nm.trim()[0]||'К').toUpperCase()}</div><div class="tt"><b>${esc(nm)}</b><small>${esc(phone(phoneNum))}${n?` · <a href="#orders" data-act="client-orders" data-phone="${esc(phoneNum)}" style="color:var(--accent-d);font-weight:600;">${n} ${plural(n,'заказ','заказа','заказов')}</a>`:''}</small></div><a class="icon-btn" href="tel:+${esc(String(phoneNum).replace(/\D/g,''))}" aria-label="Позвонить">📞</a></div>
+  return `<div class="conv"><div class="ph">${wide()?'':'<button class="icon-btn" data-act="close" aria-label="Назад">←</button>'}<div class="ava" style="width:40px;height:40px;font-size:16px;">${esc(nm.trim()[0]||'К').toUpperCase()}</div><div class="tt"><b>${esc(nm)}</b><small><span class="nowrap">${esc(phone(phoneNum))}</span>${n?` · <a class="nowrap" href="#orders" data-act="client-orders" data-phone="${esc(phoneNum)}" style="color:var(--accent-d);font-weight:600;">${n} ${plural(n,'заказ','заказа','заказов')}</a>`:''}</small></div><span id="ai-tog-wrap"></span><a class="icon-btn" href="tel:+${esc(String(phoneNum).replace(/\D/g,''))}" aria-label="Позвонить">📞</a></div>
+    <div id="ai-note"></div>
     <div class="msgs" id="msgs"><div class="spin"></div></div>
-    <div class="quick">${QUICK.map(t=>`<button data-act="quick">${esc(t)}</button>`).join('')}</div>
+    <div class="quick">${S.ai&&S.ai.configured?'<button class="sug" data-act="ai-suggest">🤖 Подсказать ответ</button>':''}${QUICK.map(t=>`<button data-act="quick">${esc(t)}</button>`).join('')}</div>
     <div class="send"><button class="icon-btn" data-act="chat-photo" aria-label="Отправить фото">📎</button><textarea id="chat-inp" class="inp" rows="1" placeholder="Сообщение"></textarea><button class="icon-btn go" data-act="chat-send" aria-label="Отправить"><svg class="i" viewBox="0 0 24 24" fill="currentColor"><path d="M3 20l18-8L3 4v6l12 2-12 2z"/></svg></button></div></div>`;
 }
 function renderConvPane(){
@@ -965,10 +994,42 @@ function drawMsgs(scroll){
   if(!convMsgs.length){box.innerHTML='<div class="empty">Сообщений пока нет — напишите первым</div>';return;}
   let last='',h='';
   convMsgs.forEach(m=>{const d=new Date(m.created_at);const dk=d.toDateString();if(dk!==last){last=dk;const diff=Math.round((dayStart(new Date())-dayStart(d))/864e5);h+=`<div class="day">${diff===0?'Сегодня':diff===1?'Вчера':d.toLocaleDateString('ru-RU',{day:'numeric',month:'long'})}</div>`;}
-    h+=`<div class="msg${m.sender==='admin'?' me':''}">${m.image?`<img src="${esc(img(m.image))}" alt="фото" data-act="view-img">`:''}${m.text?esc(m.text):''}<div class="tm">${d.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})}</div></div>`;});
+    const ai=m.sender==='ai';
+    h+=`<div class="msg${m.sender==='admin'||ai?' me':''}${ai?' ai':''}">${ai?'<span class="who">🤖 ИИ-помощник</span>':''}${m.image?`<img src="${esc(img(m.image))}" alt="фото" data-act="view-img">`:''}${m.text?esc(m.text):''}<div class="tm">${d.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})}</div></div>`;});
   const atEnd=box.scrollHeight-box.scrollTop-box.clientHeight<80;
   box.innerHTML=h;
   if(scroll||atEnd)box.scrollTop=box.scrollHeight;
+  renderAiConv();
+}
+// ИИ в открытом чате: кнопка в шапке и пояснение, почему он молчит
+function aiModeOf(ph){const c=S.chats.find(x=>x.phone===ph);return c&&c.ai?c.ai:(S.ai&&S.ai.active?'on':'disabled');}
+function renderAiConv(){
+  const w=$('ai-tog-wrap'),note=$('ai-note');if(!w||!note||!S.conv)return;
+  const md=aiModeOf(S.conv),c=S.chats.find(x=>x.phone===S.conv)||{};
+  const L={on:['🤖','ИИ вкл','on','ИИ отвечает в этом чате. Нажмите, чтобы выключить'],paused:['🤖','пауза','pause','Вы ответили сами — ИИ молчит 12 часов. Нажмите, чтобы вернуть ИИ'],handoff:['🙋','ждёт вас','hand','ИИ позвал менеджера. Нажмите, чтобы вернуть ИИ'],off:['🤖','ИИ выкл','','ИИ в этом чате выключен. Нажмите, чтобы включить']}[md];
+  w.innerHTML=L?`<button class="ai-tog ${L[2]}" data-act="ai-chat" title="${L[3]}" aria-label="${L[3]}">${L[0]}<span class="l"> ${L[1]}</span></button>`:'';
+  note.innerHTML=md==='handoff'?`<div class="ai-note"><span>🙋 ИИ позвал менеджера${c.handoff_reason?': '+esc(c.handoff_reason):''}</span><button class="btn sm ghost" data-act="ai-chat-on">Вернуть ИИ</button></div>`
+    :md==='paused'?'<div class="ai-note"><span>🤖 Вы ответили сами — ИИ молчит в этом чате 12 часов</span><button class="btn sm ghost" data-act="ai-chat-on">Вернуть ИИ</button></div>'
+    :md==='off'?'<div class="ai-note"><span>🤖 ИИ в этом чате выключен — отвечаете вы</span><button class="btn sm ghost" data-act="ai-chat-on">Включить ИИ</button></div>':'';
+}
+function renderAiRow(){
+  const el=$('ai-row');if(!el)return;
+  const ai=S.ai;
+  if(!ai||ai.missing){el.innerHTML='';return;}
+  if(!ai.configured){el.innerHTML='<div class="ai-row"><span style="font-size:20px;">🤖</span><div class="t"><b>ИИ-помощник не подключён</b><small>На Mac mini откройте «Настроить ИИ» в папке Ara 001 и вставьте ключ GigaChat</small></div></div>';return;}
+  const u=ai.usage||{},n=u.replies||0,k=u.orders||0;
+  const broken=ai.enabled&&ai.lastError&&ai.lastErrorAt>(ai.lastOkAt||0)&&Date.now()-ai.lastErrorAt<6*3600e3;
+  const sub=broken?'⚠️ Сейчас не отвечает: '+esc(ai.lastError):ai.enabled?`сегодня ${n} ${plural(n,'ответ','ответа','ответов')} · ${k} ${plural(k,'заказ','заказа','заказов')}`:'клиентам отвечаете только вы';
+  el.innerHTML=`<div class="ai-row"><label class="sw"><input type="checkbox" data-act="ai-global"${ai.enabled?' checked':''} aria-label="ИИ-помощник отвечает клиентам"><i></i></label><div class="t"><b>🤖 ИИ ${ai.enabled?'отвечает клиентам':'выключен'}</b><small${broken?' class="warn"':''}>${sub}</small></div></div>`;
+}
+async function setChatAi(mode){
+  const ph=S.conv;if(!ph)return;
+  try{
+    const r=await api('/ai/chat/'+encodeURIComponent(ph),{method:'PUT',body:{mode}});
+    const c=S.chats.find(x=>x.phone===ph);if(c){c.ai=r.ai;c.handoff=false;c.handoff_reason='';}
+    renderAiConv();renderChats();renderNav();
+    toast(mode==='off'?'ИИ в этом чате выключен':'ИИ снова отвечает в этом чате');
+  }catch(e){toast(e.message);}
 }
 async function sendMsg(extra){
   const ph=S.conv;if(!ph)return;
@@ -976,7 +1037,7 @@ async function sendMsg(extra){
   if(!text&&!(extra&&extra.image))return;
   const c=S.chats.find(x=>x.phone===ph)||{};
   if(!extra)inp.value='';
-  try{await api('/messages',{method:'POST',body:Object.assign({phone:ph,sender:'admin',text,name:c.client_name||''},extra||{})});await loadMsgs(true);loadChats().then(()=>{renderNav();if(S.view==='chats')renderChats();});}
+  try{await api('/messages',{method:'POST',body:Object.assign({phone:ph,sender:'admin',text,name:c.client_name||''},extra||{})});await loadMsgs(true);loadChats().then(()=>{renderNav();renderAiConv();if(S.view==='chats')renderChats();});}
   catch(e){toast(e.message);if(!extra)inp.value=text;}
 }
 
@@ -1078,6 +1139,16 @@ document.addEventListener('click',async e=>{
     // чаты
     case 'chat-f':S.chatF=a.dataset.f;renderChats();break;
     case 'quick':{const i=$('chat-inp');i.value=a.textContent;i.focus();break;}
+    case 'ai-global':{const on=a.checked;try{S.ai=await api('/ai',{method:'PUT',body:{enabled:on}});toast(on?'ИИ-помощник отвечает клиентам':'ИИ-помощник выключен');await loadChats();renderChats();renderAiConv();}catch(e){a.checked=!on;toast(e.message);}break;}
+    case 'ai-chat':setChatAi(aiModeOf(S.conv)==='on'?'off':'on');break;
+    case 'ai-chat-on':setChatAi('on');break;
+    case 'ai-suggest':{
+      const ph=S.conv;if(!ph||a.disabled)break;
+      a.disabled=true;const t0=a.textContent;a.textContent='🤖 Думаю…';
+      try{const r=await api('/ai/suggest/'+encodeURIComponent(ph),{method:'POST'});const i=$('chat-inp');if(S.conv===ph&&i){i.value=r.text;i.focus();}}
+      catch(e){toast(e.message);}
+      finally{a.disabled=false;a.textContent=t0;}
+      break;}
     case 'chat-send':sendMsg();break;
     case 'chat-photo':$('file-chat').click();break;
     case 'view-img':{const v=document.createElement('div');v.className='viewer';v.innerHTML=`<img src="${esc(a.src)}" alt="">`;v.onclick=()=>v.remove();document.body.appendChild(v);break;}
@@ -1116,7 +1187,7 @@ matchMedia('(min-width:1000px)').addEventListener('change',()=>{if(S.view==='cha
 
 // фоновые обновления: заказы — раз в 30 сек, список чатов — раз в 15 сек
 setInterval(()=>{if(document.visibilityState!=='visible'||!key()||$('app').classList.contains('hidden'))return;loadOrders().then(()=>{renderNav();if(S.view==='orders')renderOrders();if(S.view==='home')renderHome();if(S.openOrder&&!itemTimer){const o=curOrder();const ae=document.activeElement;if(o&&$('panel').classList.contains('open')&&!(ae&&ae.closest&&ae.closest('#panel'))&&$('dlg').classList.contains('hidden'))renderOrderPanel(o);}}).catch(()=>{});},30000);
-setInterval(()=>{if(document.visibilityState!=='visible'||!key()||$('app').classList.contains('hidden'))return;loadChats().then(()=>{renderNav();if(S.view==='chats')renderChats();}).catch(()=>{});},15000);
+setInterval(()=>{if(document.visibilityState!=='visible'||!key()||$('app').classList.contains('hidden'))return;loadChats().then(()=>{renderNav();if(S.view==='chats'){renderChats();renderAiConv();}}).catch(()=>{});},15000);
 
 // =====================================================================
 //  Старт
