@@ -4,8 +4,11 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>StroyHous Admin</title>
+<link rel="icon" type="image/svg+xml" href="logo.svg">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+
 <script>
-  const API="https://api.stroyhous.ru/api";
+  const LOCAL=/^(localhost|127\.0\.0\.1)$/.test(location.hostname); const API=LOCAL?"http://localhost:3000/api":"https://api.stroyhous.ru/api";
   // ключ админки хранится только в localStorage браузера, никогда не в коде
   function adminHeaders(extra){return Object.assign({'x-admin-key':localStorage.getItem('adminKey')||''},extra||{});}
   async function apiGet(path){const r=await fetch(API+path,{headers:adminHeaders()});if(!r.ok)throw new Error('GET '+path);return r.json();}
@@ -23,7 +26,8 @@
   .login-input{width:100%;padding:13px;margin-bottom:14px;border-radius:8px;border:none;background:#374151;color:#fff;font-size:16px;outline:none;}
   .login-btn{background:var(--accent);color:#fff;border:none;padding:13px;border-radius:8px;cursor:pointer;font-weight:600;width:100%;font-size:16px;}
   .sidebar{width:250px;background:var(--sidebar);border-right:1px solid var(--border);padding:22px;display:none;flex-direction:column;position:fixed;height:100vh;overflow-y:auto;}
-  .logo{font-size:20px;font-weight:800;color:var(--accent);margin-bottom:36px;}
+  .logo{font-size:20px;font-weight:800;color:var(--accent);margin-bottom:36px;display:flex;align-items:center;gap:10px;}
+  .logo-mark{flex-shrink:0;display:block;}
   .menu-item{padding:13px 16px;border-radius:10px;cursor:pointer;color:var(--muted);font-weight:600;margin-bottom:6px;display:flex;align-items:center;gap:10px;}
   .menu-item:hover,.menu-item.active{background:#eff6ff;color:var(--accent);}
   .main{flex:1;padding:32px;margin-left:250px;display:none;width:calc(100% - 250px);}
@@ -102,7 +106,8 @@
 
 <div id="login-screen">
   <div class="login-box">
-    <h2>🔒 StroyHous Admin</h2>
+    <svg viewBox="0 0 48 48" width="56" height="56" aria-hidden="true" style="display:block;margin:0 auto 12px;"><rect width="48" height="48" rx="13" fill="#f97316"/><path d="M29.5 12a1 1 0 0 1 1-1h2.5a1 1 0 0 1 1 1v7.6l-4.5-3.6z" fill="#fff"/><path d="M14 22.5v13.5h20V22.5" fill="none" stroke="#fff" stroke-width="3.6" stroke-linejoin="round"/><path d="M8.5 24 24 11.5 39.5 24" fill="none" stroke="#fff" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/><rect x="20.5" y="27" width="7" height="9" rx="1.2" fill="#fff"/><path d="M14 36h20" stroke="#fff" stroke-width="3.6" stroke-linecap="round"/></svg>
+    <h2>StroyHous Admin</h2>
     <input type="password" id="pass-inp" class="login-input" placeholder="Пароль" onkeydown="if(event.key==='Enter')checkPass()">
     <button class="login-btn" onclick="checkPass()">Войти</button>
     <p id="err-msg" style="color:#ef4444;font-size:13px;margin-top:12px;display:none;">Неверный пароль</p>
@@ -110,7 +115,7 @@
 </div>
 
 <div class="sidebar" id="sidebar">
-  <div class="logo">🏗️ StroyHous</div>
+  <div class="logo"><svg class="logo-mark" viewBox="0 0 48 48" width="34" height="34" aria-hidden="true"><rect width="48" height="48" rx="13" fill="#f97316"/><path d="M29.5 12a1 1 0 0 1 1-1h2.5a1 1 0 0 1 1 1v7.6l-4.5-3.6z" fill="#fff"/><path d="M14 22.5v13.5h20V22.5" fill="none" stroke="#fff" stroke-width="3.6" stroke-linejoin="round"/><path d="M8.5 24 24 11.5 39.5 24" fill="none" stroke="#fff" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/><rect x="20.5" y="27" width="7" height="9" rx="1.2" fill="#fff"/><path d="M14 36h20" stroke="#fff" stroke-width="3.6" stroke-linecap="round"/></svg><div><span style="color:var(--text)">Stroy</span><span style="color:#f97316">Hous</span></div></div>
   <div class="menu-item active" data-tab="dashboard" onclick="showTab('dashboard')">📊 Главная</div>
   <div class="menu-item" data-tab="all-prod" onclick="showTab('all-prod')">📦 Товары</div>
   <div class="menu-item" data-tab="add-prod" onclick="showTab('add-prod')">➕ Добавить товар</div>
@@ -412,7 +417,7 @@
 
   // хранилище загруженных ссылок на фото (по слотам)
   let photoUrls=['','','','',''];
-  const SERVER_ORIGIN='https://api.stroyhous.ru'; // для полного адреса фото
+  const SERVER_ORIGIN=LOCAL?'http://localhost:3000':'https://api.stroyhous.ru'; // для полного адреса фото
 
   function pickPhoto(n){document.getElementById('file'+n).click();}
 
