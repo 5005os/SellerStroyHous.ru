@@ -441,6 +441,7 @@ const ico=k=>`<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColo
 // запросы к серверу: ключ админки только в этом браузере
 const key=()=>localStorage.getItem('adminKey')||'';
 async function api(path,opt={}){
+  if(/[^\x20-\x7e]/.test(key())){if(!opt.login){logout(true);}throw Object.assign(new Error('Неверный пароль'),{status:401});}
   const headers={'x-admin-key':key()};let body;
   if(opt.form)body=opt.form;
   else if(opt.body!==undefined){headers['Content-Type']='application/json';body=JSON.stringify(opt.body);}
@@ -522,6 +523,7 @@ function showLogin(msg){$('app').classList.add('hidden');$('login').classList.re
 function logout(expired){localStorage.removeItem('adminKey');closePanel(true);showLogin(expired?'Пароль изменился — войдите заново':'');}
 async function doLogin(){
   const k=$('pass').value.trim()||key();if(!k){$('login-err').textContent='Введите пароль';return;}
+  if(/[^\x20-\x7e]/.test(k)){$('login-err').textContent='Неверный пароль. Похоже, включена русская раскладка — пароль пишется латинскими буквами';return;}
   $('login-err').textContent='';
   try{await tryLogin(k);start();}
   catch(e){$('login-err').textContent=e.status===401?'Неверный пароль':e.message;}
