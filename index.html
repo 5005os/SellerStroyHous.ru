@@ -1016,7 +1016,7 @@ function renderAiRow(){
   const el=$('ai-row');if(!el)return;
   const ai=S.ai;
   if(!ai||ai.missing){el.innerHTML='';return;}
-  if(!ai.configured){el.innerHTML='<div class="ai-row"><span style="font-size:20px;">🤖</span><div class="t"><b>ИИ-помощник не подключён</b><small>На Mac mini откройте «Настроить ИИ» в папке Ara 001 и вставьте ключ GigaChat</small></div></div>';return;}
+  if(!ai.configured){el.innerHTML='<div class="ai-row"><span style="font-size:20px;">🤖</span><div class="t"><b>ИИ-помощник не подключён</b><small>На Mac mini откройте «Настроить ИИ» в папке Ara 001 — он сам скачает модель (около 5 ГБ) и включит помощника</small></div></div>';return;}
   const u=ai.usage||{},n=u.replies||0,k=u.orders||0;
   const broken=ai.enabled&&ai.lastError&&ai.lastErrorAt>(ai.lastOkAt||0)&&Date.now()-ai.lastErrorAt<6*3600e3;
   const sub=broken?'⚠️ Сейчас не отвечает: '+esc(ai.lastError):ai.enabled?`сегодня ${n} ${plural(n,'ответ','ответа','ответов')} · ${k} ${plural(k,'заказ','заказа','заказов')}`:'клиентам отвечаете только вы';
